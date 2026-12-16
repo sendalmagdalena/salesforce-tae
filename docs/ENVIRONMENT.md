@@ -1,4 +1,4 @@
-# Environment variable register (v0.5.2)
+# Environment variable register (v0.5.4)
 
 All values are set in **Vercel → Project → Settings → Environment Variables**. None is ever sent to the browser, and none belongs in GitHub.
 Use values dedicated to this project only; do not reuse another project's keys, database or salts.
@@ -22,7 +22,6 @@ Use values dedicated to this project only; do not reuse another project's keys, 
 | `UPSTASH_REDIS_REST_URL` | Dedicated Upstash Redis database REST URL | Required for live answers | — |
 | `UPSTASH_REDIS_REST_TOKEN` | Its REST token | Required for live answers | — |
 | `REDIS_KEY_PREFIX` | Project namespace for every key | Optional | `fullcircle:` |
-| `CONTACT_LINKEDIN_URL` | Magdalena's LinkedIn profile for the contact button in her limit-reached note, e.g. `https://www.linkedin.com/in/…`. Only a LinkedIn profile address is accepted; anything else hides the button. Public: visible to anyone with the site link. Read at build time, so redeploy after changing it | Optional | button hidden |
 | `ALLOWED_ORIGINS` | Extra allowed origins, comma-separated, e.g. a custom domain. The deployment's own Vercel URLs are allowed automatically | Optional | — |
 | `EVAL_ENABLED` | `true` makes `/admin/eval` exist. **Development only; delete before launch** | Optional | off |
 | `EVAL_ADMIN_TOKEN` | Evaluation passphrase, at least 24 random characters | Only with evaluation | — |
@@ -47,3 +46,7 @@ The application cap is not a guarantee against unrelated API activity or comprom
 Live questions: 5 per visitor per 5 minutes, 20 per visitor per UTC day, 50 per UTC day across the site, $3 per UTC day application cap. Suggested questions always have prepared answers; during any limit these are shown without calling the model and are not counted. The 5-minute windows are fixed blocks (:00, :05, :10 …), so the time shown to the visitor is exact.
 
 If `RATE_LIMIT_PER_VISITOR_5MIN` or `RATE_LIMIT_PER_VISITOR_DAY` are set in Vercel, they override these defaults: set them to 5 and 20, or delete them.
+
+## Human Handoff (v0.5.4)
+
+Let's Connect needs no settings. Magdalena's approved email address is defined once in `lib/handoff.ts` (`CONTACT_EMAIL`). `CONTACT_LINKEDIN_URL` is no longer used: delete it from Vercel if it was added.

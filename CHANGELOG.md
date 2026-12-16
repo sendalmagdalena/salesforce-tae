@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.4 — 16 Dec 2026 (Human Handoff: Let's Connect)
+
+- New section 08, Let's Connect (`#lets-connect`; "Porozmawiajmy" in Polish): "Let's make it personal." / "Przejdźmy do osobistej rozmowy."
+- Contact card with Magdalena's name and direct email (approved for display), shown as selectable text with a Copy email button and a temporary "Copied" confirmation. No mailto link, form, LinkedIn, CV download, booking or automatic sending. Available immediately, before the optional steps: beside them on desktop, first on mobile, and first in keyboard order.
+- Optional workspace: how to continue (three intents), optional multi-select topics, "Prepare my conversation" producing an editable message in English or gender-neutral professional Polish, with Copy message. The page never says anything was sent.
+- Context-aware handoff: topics are suggested from the visitor's own chat questions by deterministic, local keyword matching (English and Polish, accents ignored, at most 4, in order of first mention). Suggested topics are preselected and marked "From your chat"; the visitor can remove them one by one or clear them all, and removed topics are not added back. The message contains topic lines only, never the questions.
+- Progress strip: AI Discovery → Human Handoff → Personal Connection, with the first two marked optional.
+- Entry points: section 08 in the navigation, an invitation at the end of the Home page, "Continue with Magdalena" at the bottom of the chat, and the same action in the limit-reached note (replacing the LinkedIn button).
+- Works without the AI service: the section is part of the page and makes no API calls, so it is available when the assistant is off, the API is down, or any limit or the spending cap is reached.
+- Privacy: workspace state and the visitor's questions are kept in memory for the page session only; nothing is stored, sent or shared. The assistant now points contact questions to Let's Connect and never writes out contact details.
+- Removed: the LinkedIn button and `lib/contact.ts`; the `CONTACT_LINKEDIN_URL` setting is no longer used.
+- Unchanged: model and API configuration, Redis, rate limits, spending caps, history safeguards, security headers, noindex directives, portfolio content, evaluation page.
+
 ## 0.5.3 — 16 Dec 2026 (fix: follow-up questions refused after a long answer; answer length)
 
 - Root cause: the server accepts at most 2,000 characters per earlier message in the conversation history, but the model may write up to 1,500 tokens (several thousand characters). The chat sent every complete answer back as history, so after any answer over 2,000 characters the next question was refused with HTTP 400 (`invalid_history`) before any model call, and every later question in that visit failed the same way, because the history never changed.

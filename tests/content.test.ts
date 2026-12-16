@@ -50,7 +50,7 @@ describe("approved content", () => {
     expect(content.AUTHORSHIP[0]).toMatch(/^This portfolio is an independent, AI-assisted project/);
   });
 
-  test("no personal contact details are published", () => {
+  test("no personal contact details in the portfolio content (the approved email lives only in lib/handoff.ts)", () => {
     expect(allText).not.toMatch(/@gmail\.com|\+353/);
   });
 });

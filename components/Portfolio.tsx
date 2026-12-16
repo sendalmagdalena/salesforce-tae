@@ -9,6 +9,8 @@ import AgenticEra from "./AgenticEra";
 import Proof from "./Proof";
 import FirstNinety from "./FirstNinety";
 import Assistant from "./Assistant";
+import LetsConnect, { HANDOFF_COPY, HandoffInvite } from "./LetsConnect";
+import { SessionProvider, useSession } from "./Session";
 import { DISCLAIMER } from "@/content";
 
 export const TABS = [
@@ -19,12 +21,13 @@ export const TABS = [
   { id: "agentic-era", label: "The Agentic Era" },
   { id: "proof", label: "Proof" },
   { id: "first-90-days", label: "First 90 Days" },
+  { id: "lets-connect", label: "Let's Connect" },
 ] as const;
 export type TabId = (typeof TABS)[number]["id"];
 
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
-export default function Portfolio({ contactUrl }: { contactUrl: string | null }) {
+export default function Portfolio() {
   const [tab, setTab] = useState<TabId>("home");
 
   useEffect(() => {
@@ -44,6 +47,19 @@ export default function Portfolio({ contactUrl }: { contactUrl: string | null })
     window.scrollTo({ top: 0 });
   }, []);
 
+  const goTo = useCallback((id: string) => {
+    if (isTab(id)) go(id);
+  }, [go]);
+
+  return (
+    <SessionProvider goTo={goTo}>
+      <Page tab={tab} go={go} />
+    </SessionProvider>
+  );
+}
+
+function Page({ tab, go }: { tab: TabId; go: (id: TabId) => void }) {
+  const { lang } = useSession();
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
@@ -65,21 +81,34 @@ export default function Portfolio({ contactUrl }: { contactUrl: string | null })
       <div className="shell">
         <nav className="nav" aria-label="Portfolio sections">
           {TABS.map((t, i) => (
-            <button key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id ? "page" : undefined}>
+            <button key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id ? "page" : undefined}
+              className={t.id === "lets-connect" ? "nav-connect" : undefined} lang={t.id === "lets-connect" ? lang : undefined}>
               <span className="num">0{i + 1}</span>
-              {t.label}
+              {/* Section 08 follows the EN/PL choice; the approved section names stay in English. */}
+              {t.id === "lets-connect" ? HANDOFF_COPY[lang].nav : t.label}
+              {t.id === "lets-connect" && (
+                <svg className="nav-connect-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />
+                </svg>
+              )}
             </button>
           ))}
         </nav>
 
         <main id="main" className="main" tabIndex={-1}>
-          {tab === "home" && <Home go={go} />}
+          {tab === "home" && (
+            <>
+              <Home go={go} />
+              <HandoffInvite />
+            </>
+          )}
           {tab === "journey" && <Journey />}
           {tab === "role-fit" && <RoleFit />}
           {tab === "poland" && <Poland />}
           {tab === "agentic-era" && <AgenticEra />}
           {tab === "proof" && <Proof />}
           {tab === "first-90-days" && <FirstNinety />}
+          {tab === "lets-connect" && <LetsConnect />}
         </main>
 
       </div>
@@ -90,8 +119,8 @@ export default function Portfolio({ contactUrl }: { contactUrl: string | null })
         </div>
       </footer>
 
-      {/* One floating assistant for the whole page: it stays mounted across all seven sections, so the conversation is kept. */}
-      <Assistant contactUrl={contactUrl} />
+      {/* One floating assistant for the whole page: it stays mounted across all sections, so the conversation is kept. */}
+      <Assistant />
     </>
   );
 }

@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { suggestedQuestions } from "@/content";
 import { parseMarkdown, type Inline } from "@/lib/markdown";
 import { appendExchange, type Turn } from "@/lib/history";
+import { useSession } from "./Session";
 
 type Lang = "en" | "pl";
 type LimitKind = "temporary" | "visitor_daily" | "site_daily";
@@ -50,8 +51,7 @@ const COPY = {
     noteTitle: "Let's continue the conversation, human to human.",
     noteP1: "I'm delighted that you're exploring my experience and asking questions. I built this AI assistant to give you an interactive introduction to my professional journey, but some of the best conversations happen between people.",
     noteP2: "I'd love to hear your questions directly, share more about my experience and discuss how I could contribute to Salesforce's success in Poland.",
-    contact: "Contact Magdalena on LinkedIn",
-    newTab: "(opens LinkedIn in a new tab)",
+    continueLabel: "Continue with Magdalena",
     still: "Suggested questions still have prepared answers.",
     temp: (time: string, mins: number) => `You can ask your next question at ${time}, ${mins < 1 ? "in less than a minute" : `in about ${mins} minute${mins === 1 ? "" : "s"}`}.`,
     visitorDay: (when: string) => `You've used today's live questions. You can ask more ${when}.`,
@@ -98,8 +98,7 @@ const COPY = {
     noteTitle: "Porozmawiajmy dalej – jak człowiek z człowiekiem.",
     noteP1: "Bardzo się cieszę, że poznajesz moje doświadczenie i zadajesz pytania. Stworzyłam tego asystenta AI, aby w interaktywny sposób przedstawić moją ścieżkę zawodową, ale najlepsze rozmowy często toczą się między ludźmi.",
     noteP2: "Chętnie odpowiem na Twoje pytania osobiście, opowiem więcej o swoim doświadczeniu i porozmawiam o tym, jak mogłabym przyczynić się do sukcesu Salesforce w Polsce.",
-    contact: "Napisz do Magdaleny na LinkedIn",
-    newTab: "(otwiera LinkedIn w nowej karcie)",
+    continueLabel: "Porozmawiaj z Magdaleną",
     still: "Proponowane pytania nadal mają przygotowane odpowiedzi.",
     temp: (time: string, mins: number) => `Kolejne pytanie możesz zadać o ${time}, ${mins < 1 ? "czyli za niecałą minutę" : `czyli za około ${mins === 1 ? "minutę" : mins <= 4 ? `${mins} minuty` : `${mins} minut`}`}.`,
     visitorDay: (when: string) => `Wykorzystano dzisiejszy limit pytań na żywo. Kolejne pytania możesz zadać ${when}.`,
@@ -132,7 +131,8 @@ const I = {
   close: "M6 6l12 12M18 6L6 18",
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
   shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
-  linkedin: "M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z",
+  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  arrow: "M5 12h14M13 6l6 6-6 6",
   clock: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
 };
 
@@ -190,7 +190,7 @@ export function limitText(limit: Limit, nowMs: number, lang: Lang) {
   return { status: (limit.kind === "visitor_daily" ? c.visitorDay : c.siteDay)(when), placeholder: today ? c.phLater(time) : c.phDay };
 }
 
-function LimitNote({ lang, contactUrl }: { lang: Lang; contactUrl: string | null }) {
+function LimitNote({ lang, onContinue }: { lang: Lang; onContinue: () => void }) {
   const c = COPY[lang];
   return (
     <article className="chat-note" aria-labelledby={`chat-note-title-${lang}`} lang={lang}>
@@ -202,24 +202,23 @@ function LimitNote({ lang, contactUrl }: { lang: Lang; contactUrl: string | null
       <p>{c.noteP1}</p>
       <p>{c.noteP2}</p>
       <div className="chat-note-sign">— Magdalena</div>
-      {contactUrl && (
-        <a className="chat-note-contact" href={contactUrl} target="_blank" rel="noopener noreferrer">
-          <Icon d={I.linkedin} />
-          {c.contact}
-          <span className="sr-only"> {c.newTab}</span>
-        </a>
-      )}
+      <button type="button" className="chat-note-contact" onClick={onContinue}>
+        <Icon d={I.person} size={16} />
+        {c.continueLabel}
+        <Icon d={I.arrow} size={16} />
+      </button>
     </article>
   );
 }
 
 const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
-export default function Assistant({ contactUrl = null }: { contactUrl?: string | null }) {
+export default function Assistant() {
   const [view, setView] = useState<View>("closed");
   const [big, setBig] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const [lang, setLang] = useState<Lang>("en");
+  // Language and the visitor's questions are shared with Let's Connect for the page session (memory only).
+  const { lang, setLang, addQuestion, goTo } = useSession();
   const [live, setLive] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [history, setHistory] = useState<Turn[]>([]);
@@ -325,6 +324,12 @@ export default function Assistant({ contactUrl = null }: { contactUrl?: string |
     focusAfter.current = "fab";
     setView("closed");
   }, []);
+  // Human Handoff: close the chat (the conversation is kept) and open Let's Connect. No AI call, works during any limit.
+  const continueWithMagdalena = useCallback(() => {
+    focusAfter.current = null;
+    setView("closed");
+    goTo("lets-connect");
+  }, [goTo]);
   const minimise = useCallback(() => {
     focusAfter.current = "restore";
     setView("minimised");
@@ -347,6 +352,7 @@ export default function Assistant({ contactUrl = null }: { contactUrl?: string |
     const l = lang;
     if (limitActive && questionId === null) return;
     add({ role: "user", text: question });
+    addQuestion(question);
     setDraft("");
     // Prepared answers need no live call: offline, or while a limit applies. They cost nothing and are not counted.
     if (!live || limitActive) {
@@ -537,7 +543,7 @@ export default function Assistant({ contactUrl = null }: { contactUrl?: string |
           {messages.map((m) =>
             m.role === "note" ? (
               <div key={m.id} ref={m.id === lastAssistantId ? lastRef : undefined} className="chat-row chat-row-note">
-                <LimitNote lang={m.lang} contactUrl={contactUrl} />
+                <LimitNote lang={m.lang} onContinue={continueWithMagdalena} />
               </div>
             ) : m.role === "user" ? (
               <div key={m.id} className="chat-row chat-row-user">
@@ -619,6 +625,10 @@ export default function Assistant({ contactUrl = null }: { contactUrl?: string |
             <span>{t.privacy}</span>
             {live && <span aria-hidden="true">{draft.length}/500</span>}
           </div>
+          <button type="button" className="chat-continue" onClick={continueWithMagdalena}>
+            <Icon d={I.person} size={14} />
+            {t.continueLabel}
+          </button>
         </div>
       </div>
     </>

@@ -5,7 +5,6 @@ import { MemoryBudgetStore, siteBudgetKeys } from "@/lib/store/budget";
 import { MemoryLimiter, limitResetMs, visitorWindows } from "@/lib/store/ratelimit";
 import { fallbackAnswer } from "@/lib/ai/fallback";
 import { readConfig } from "@/lib/config";
-import { linkedinUrl } from "@/lib/contact";
 import { SYSTEM_PROMPT } from "@/lib/ai/prompt";
 import { MODELS } from "@/lib/ai/models";
 import { usdToMicro } from "@/lib/ai/cost";
@@ -138,17 +137,6 @@ describe("limit messages in the chat", () => {
     const s = limitText({ kind: "site_daily", retryAtMs: midnight }, NOW, "pl");
     expect(v.status).toMatch(/^You've used today's live questions\. You can ask more (tomorrow|from \d\d:\d\d)\.$/);
     expect(s.status).toMatch(/^Asystent odpowiedział już dziś na wszystkie pytania na żywo, na które mógł\. Będzie ponownie dostępny (jutro|od \d\d:\d\d)\.$/);
-  });
-});
-
-describe("contact button", () => {
-  test("accepts only a LinkedIn profile address", () => {
-    expect(linkedinUrl("https://www.linkedin.com/in/magdalena-example/")).toBe("https://www.linkedin.com/in/magdalena-example/");
-    expect(linkedinUrl("  https://linkedin.com/in/abc-123  ")).toBe("https://linkedin.com/in/abc-123");
-    expect(linkedinUrl("https://pl.linkedin.com/in/abc-123")).toBe("https://pl.linkedin.com/in/abc-123");
-    for (const bad of ["", undefined, "mailto:someone@example.com", "tel:+353000000", "http://www.linkedin.com/in/abc-123",
-      "https://www.linkedin.com/company/x", "https://evil.example/linkedin.com/in/abc", "javascript:alert(1)", "https://www.linkedin.com/in/abc?x=1"])
-      expect(linkedinUrl(bad)).toBeNull();
   });
 });
 
