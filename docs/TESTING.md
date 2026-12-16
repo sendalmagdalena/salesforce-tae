@@ -1,4 +1,4 @@
-# Test register (v0.5.2)
+# Test register (v0.5.3)
 
 Status ladder: Proposed → Approved → Implemented → **Tested with mocks** → Tested live → Verified in production.
 Nothing below is "production-ready" until the live and production columns are complete.
@@ -23,3 +23,6 @@ Nothing below is "production-ready" until the live and production columns are co
 | Limit-reached note (0.5.2) | Magdalena's note on the first limit, pointer afterwards; next-question time (temporary) vs tomorrow (daily); site-wide wording; question box disabled and lifted at reset; prepared answers during a limit with no server call; focus to the note; EN/PL; mobile | ✅ 30 browser checks (local build, simulated API) | Trigger a real temporary limit on the deployment | — |
 | LinkedIn button (0.5.2) | Only a LinkedIn profile address accepted; new tab, no referrer; hidden when not set; no email or phone on the page | ✅ unit tests + browser check with a test address | With the real profile address | Final link |
 | Answer language and Polish style (0.5.2) | Selected EN/PL passed to the model; Polish glossary and English sales terms in the instructions; "about 9.5 years" | ✅ instructions checked by unit tests | **Needs live questions in Polish and English** | — |
+| Long conversations (0.5.3) | Answers longer than 2,000 characters (live case about 3,200; maximum length about 7,400) followed by 12–15 follow-ups in EN and PL: every request accepted; history at most 8 turns, alternating, each within limits; nothing rewritten except the shortened end | ✅ `tests/history.test.ts` + browser run against the real server validation (0.5.2 failed from the 2nd question; 0.5.3 accepted all 12) | Several long follow-up conversations on the deployment | — |
+| Refused-request logging (0.5.3) | One line per refused request with reason and shape only; no question, history, IP or header values | ✅ unit test + local server log check | Read one in Vercel logs | — |
+| Answer length and competitive claims (0.5.3) | Length bands 50–100 / 80–150 / up to 200–250 words; no repeated career history; no named competitors or "sold against Salesforce"; instructions within the size guard | ✅ instructions checked by unit tests | **Needs live questions**: simple, standard and strategy questions in EN and PL; check word counts and that no competitive claims appear | — |

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.3 — 16 Dec 2026 (fix: follow-up questions refused after a long answer; answer length)
+
+- Root cause: the server accepts at most 2,000 characters per earlier message in the conversation history, but the model may write up to 1,500 tokens (several thousand characters). The chat sent every complete answer back as history, so after any answer over 2,000 characters the next question was refused with HTTP 400 (`invalid_history`) before any model call, and every later question in that visit failed the same way, because the history never changed.
+- Fix: the chat now keeps answers in full on screen but sends a shortened copy as history (at most 2,000 characters per answer, cut at a word boundary, ending with "…"; questions at most 500; the last 8 turns). The history limits are shared by the chat and the server (`lib/history.ts`), so they cannot drift apart again.
+- Safety net: if the server ever refuses the history, the chat clears it and asks the visitor to ask again. Nothing is resent automatically.
+- Logging: refused requests are now logged as one line with the reason and the request's shape only (character counts and number of turns), never the question, history, IP address or header values.
+- Answer length matched to the question: simple questions 50–100 words, standard recruiter questions 80–150, complex commercial or territory strategy questions up to 200–250 where necessary. Answers lead with the answer and its evidence, do not retell the career history each time or repeat facts already given in the conversation, and never trade factual accuracy or meaningful commercial evidence for brevity.
+- No unsupported competitive claims: the assistant may say she leads complex, competitive, multi-stakeholder sales cycles (approved evidence) but never that she sold against, competed with or displaced Salesforce or any other named vendor, never names competitors and never compares vendors.
+- Instruction wording tightened so the instructions stay inside the size guard that keeps room for history within the 10,000-token input cap (about 23,700 characters).
+- Unchanged: all server validation limits, the 10,000-token input cap, the 1,500-token output limit, spending caps, rate limits, origin checks and privacy settings.
+
 ## 0.5.2 — 16 Dec 2026 (limits and human-to-human note)
 
 - Limits: 5 live questions per 5 minutes and 20 per day per visitor (were 3 and 10). Unchanged: 50 live questions per day across the site and the $3 daily application cap.

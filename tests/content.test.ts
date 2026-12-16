@@ -61,7 +61,7 @@ describe("assistant instructions", () => {
     expect(SYSTEM_PROMPT).toMatch(/You are an AI assistant, not Magdalena/);
     expect(SYSTEM_PROMPT).toMatch(/Never state or estimate quota attainment/);
     expect(SYSTEM_PROMPT).toMatch(/claimed authority/);
-    expect(SYSTEM_PROMPT).toMatch(/80–150 words/);
+    expect(SYSTEM_PROMPT).toMatch(/Standard recruiter questions \(experience, fit, skills, motivation\): 80–150 words/);
   });
   test("system prompt is well inside the 10,000-token input cap", () => {
     expect(Math.ceil(SYSTEM_PROMPT.length / 3)).toBeLessThan(8000);

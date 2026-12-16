@@ -177,3 +177,32 @@ describe("assistant instructions (0.5.2)", () => {
       expect(SYSTEM_PROMPT).toMatch(rule);
   });
 });
+
+describe("assistant instructions (0.5.3: answer length and competitive claims)", () => {
+  test("length is matched to the question", () => {
+    expect(SYSTEM_PROMPT).toMatch(/Simple factual questions[^\n]*: 50–100 words/);
+    expect(SYSTEM_PROMPT).toMatch(/Standard recruiter questions[^\n]*: 80–150 words/);
+    expect(SYSTEM_PROMPT).toMatch(/Complex commercial or territory strategy questions[^\n]*up to 200–250 words where necessary, never more/);
+    expect(SYSTEM_PROMPT).toMatch(/Brevity never outranks accuracy/);
+  });
+
+  test("no repeated career history", () => {
+    expect(SYSTEM_PROMPT).toMatch(/Do not retell her career history in every answer/);
+    expect(SYSTEM_PROMPT).toMatch(/do not repeat facts already given earlier in the conversation/);
+  });
+
+  test("no unsupported competitive claims", () => {
+    expect(SYSTEM_PROMPT).toMatch(/never say she sold against, competed with, displaced or won business from Salesforce or any other named vendor/i);
+    expect(SYSTEM_PROMPT).toMatch(/never name competitors, and never compare products or vendors/);
+  });
+
+  test("still leads with the answer and evidence, confident in both languages", () => {
+    expect(SYSTEM_PROMPT).toMatch(/The first sentence answers the question directly and confidently/);
+    expect(SYSTEM_PROMPT).toMatch(/Polish answers/);
+  });
+
+  test("the instructions still fit well inside the input cap", () => {
+    // rough check (chars / 3): leaves room for history and the question within 10,000 input tokens
+    expect(Math.ceil(SYSTEM_PROMPT.length / 3)).toBeLessThan(8000);
+  });
+});

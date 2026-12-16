@@ -3,9 +3,9 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { suggestedQuestions } from "@/content";
 import { parseMarkdown, type Inline } from "@/lib/markdown";
+import { appendExchange, type Turn } from "@/lib/history";
 
 type Lang = "en" | "pl";
-type Turn = { role: "user" | "assistant"; content: string };
 type LimitKind = "temporary" | "visitor_daily" | "site_daily";
 type Limit = { kind: LimitKind; retryAtMs: number };
 type NewMessage =
@@ -33,6 +33,7 @@ const COPY = {
     prepared: "Prepared answer",
     basedOn: "Based on: ",
     unavailable: "The assistant is unavailable right now. Try one of the suggested questions.",
+    resend: "That question couldn't be sent. Please ask it again.",
     expand: "Expand chat",
     reduce: "Reduce chat size",
     minimise: "Minimise chat",
@@ -80,6 +81,7 @@ const COPY = {
     prepared: "Przygotowana odpowiedź",
     basedOn: "Na podstawie: ",
     unavailable: "Asystent jest teraz niedostępny. Spróbuj jednego z proponowanych pytań.",
+    resend: "Nie udało się wysłać tego pytania. Zadaj je ponownie.",
     expand: "Powiększ czat",
     reduce: "Zmniejsz czat",
     minimise: "Zminimalizuj czat",
@@ -361,6 +363,13 @@ export default function Assistant({ contactUrl = null }: { contactUrl?: string |
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, lang: l, history, questionId }),
       });
+      if (r.status === 400) {
+        // Should not happen now that history is built to fit; if it does, start a fresh context
+        // so the visitor's next question is accepted. Nothing is resent automatically.
+        setHistory([]);
+        add(questionId !== null ? prepared(questionId, l) : { role: "assistant", text: COPY[l].resend, kind: "notice", source: null, lang: l });
+        return;
+      }
       const d = (await r.json()) as {
         status?: string; answer?: string; source?: string | null; prepared?: boolean; limited?: boolean;
         limit?: { kind?: string; retryAt?: string };
@@ -386,7 +395,9 @@ export default function Assistant({ contactUrl = null }: { contactUrl?: string |
       }
       if (d.status === "ok" && d.answer) {
         add({ role: "assistant", text: d.answer, kind: "live", source: null, lang: l });
-        setHistory((h) => [...h, { role: "user" as const, content: question }, { role: "assistant" as const, content: d.answer! }].slice(-8));
+        // The answer stays in full on screen; the copy kept as context always fits the server's limits.
+        const answer = d.answer;
+        setHistory((h) => appendExchange(h, question, answer));
       } else if (d.answer) {
         add({ role: "assistant", text: d.answer, kind: d.prepared ? "prepared" : "notice", source: d.source ? COPY[l].basedOn + d.source : null, lang: l });
       } else throw new Error("no answer");

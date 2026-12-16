@@ -8,7 +8,7 @@ import { siteBudgetKeys, utcDay } from "@/lib/store/budget";
 import { visitorWindows } from "@/lib/store/ratelimit";
 import { statsKey } from "@/lib/store/stats";
 import { usdToMicro } from "@/lib/ai/cost";
-import { clientIp, isAllowedOrigin, parseAskBody, visitorId } from "@/lib/security/request";
+import { clientIp, isAllowedOrigin, parseAskBody, rejectionLog, visitorId } from "@/lib/security/request";
 import type { ModelId } from "@/lib/ai/models";
 
 export const runtime = "nodejs";
@@ -22,17 +22,23 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const config = readConfig();
+  // Refused requests are logged by reason and shape only (see rejectionLog): no content, IP or header values.
   if (!isAllowedOrigin(req.headers.get("origin"), config.allowedOrigins, config.vercelHosts)) {
+    console.warn(JSON.stringify({ event: "ask_rejected", reason: "forbidden", detail: "origin_not_allowed" }));
     return NextResponse.json({ error: "forbidden" }, { status: 403, headers: NO_STORE });
   }
   let body: unknown;
   try {
     body = await req.json();
   } catch {
+    console.warn(JSON.stringify({ event: "ask_rejected", reason: "invalid_body", detail: "not_json" }));
     return NextResponse.json({ error: "invalid_body" }, { status: 400, headers: NO_STORE });
   }
   const parsed = parseAskBody(body);
-  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NO_STORE });
+  if (!parsed.ok) {
+    console.warn(JSON.stringify(rejectionLog(parsed.error, parsed.detail, body)));
+    return NextResponse.json({ error: parsed.error }, { status: 400, headers: NO_STORE });
+  }
   const input = parsed.value;
 
   if (!assistantReady(config)) {
