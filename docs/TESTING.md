@@ -1,4 +1,4 @@
-# Test register (v0.5.0)
+# Test register (v0.5.1)
 
 Status ladder: Proposed → Approved → Implemented → **Tested with mocks** → Tested live → Verified in production.
 Nothing below is "production-ready" until the live and production columns are complete.
@@ -17,3 +17,6 @@ Nothing below is "production-ready" until the live and production columns are co
 | Evaluation access | Passphrase, signed expiring cookie, 404 when disabled | ✅ unit + local 404 check | Sign-in and lockout | Both paths return 404 |
 | Content guardrails | 25 JD rows, no attainment, certification or event-leadership claims, disclaimer, no contact details | ✅ `tests/content.test.ts` | Answer review | — |
 | UI | All tabs, simulator, MEDDPICC, assistant EN/PL, mobile, no console errors | ✅ local browser run | Phone and desktop on the protected deployment | Final link |
+| Answer formatting (0.5.1) | Bold, paragraphs, bullet and numbered lists; no raw asterisks; no HTML from the model; Polish letters, %, € and punctuation kept | ✅ `tests/markdown.test.ts` + browser run with simulated answers | Check real answers from Sonnet in EN and PL | — |
+| Floating assistant (0.5.1) | Closed by default; on all 7 sections; kept across sections, close and minimise; expand; Esc; focus on open/close; Tab kept inside on phones; full-screen on phones; button clears page end; prepared answers when AI is off | ✅ 41 browser checks (local build, simulated API) | Same on the Vercel deployment, desktop and a real phone | Final link |
+| Answer tone (0.5.1) | Confident, evidence-led, gaps only when relevant, hard limits intact | ✅ instructions checked by unit tests | **Needs live questions**: tone cannot be proven without real answers | — |

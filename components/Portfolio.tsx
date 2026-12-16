@@ -26,7 +26,6 @@ const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
 export default function Portfolio() {
   const [tab, setTab] = useState<TabId>("home");
-  const [askOpen, setAskOpen] = useState(true);
 
   useEffect(() => {
     const fromHash = () => {
@@ -59,12 +58,6 @@ export default function Portfolio() {
           </div>
           <div className="topbar-right">
             <span className="topbar-label">Independent candidate portfolio</span>
-            <button className="btn btn-primary" onClick={() => setAskOpen((o) => !o)} aria-expanded={askOpen} aria-controls="assistant">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z" />
-              </svg>
-              {askOpen ? "Hide assistant" : "Ask about Magdalena"}
-            </button>
           </div>
         </div>
       </header>
@@ -89,11 +82,6 @@ export default function Portfolio() {
           {tab === "first-90-days" && <FirstNinety />}
         </main>
 
-        {askOpen && (
-          <aside id="assistant" className="aside" aria-label="Ask about Magdalena, AI portfolio assistant">
-            <Assistant />
-          </aside>
-        )}
       </div>
 
       <footer className="footer">
@@ -101,6 +89,9 @@ export default function Portfolio() {
           Independent candidate portfolio and learning project by Magdalena Sendal. Not affiliated with, endorsed by or produced by Salesforce. {DISCLAIMER} Salesforce, Agentforce, Customer 360 and related names are trademarks of Salesforce, Inc., used here only to describe the role and products.
         </div>
       </footer>
+
+      {/* One floating assistant for the whole page: it stays mounted across all seven sections, so the conversation is kept. */}
+      <Assistant />
     </>
   );
 }

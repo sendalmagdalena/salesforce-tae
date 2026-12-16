@@ -1,20 +1,154 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { suggestedQuestions } from "@/content";
+import { parseMarkdown, type Inline } from "@/lib/markdown";
 
+type Lang = "en" | "pl";
 type Turn = { role: "user" | "assistant"; content: string };
-type Shown = { text: string; source: string | null; kind: "prepared" | "live" | "notice"; limited?: boolean };
+type NewMessage =
+  | { role: "user"; text: string }
+  | { role: "assistant"; text: string; kind: "live" | "prepared" | "notice"; source: string | null; lang: Lang; limited?: boolean };
+type Message = NewMessage & { id: number };
+type View = "closed" | "open" | "minimised";
+
+const COPY = {
+  en: {
+    fab: "Ask about Magdalena",
+    subtitle: "AI portfolio assistant · approved evidence only",
+    aiNote: "An AI assistant, not Magdalena. Answers can contain mistakes.",
+    welcome: "Hello! I answer questions about Magdalena's experience using only the evidence in this portfolio. Ask anything, or start with a suggestion.",
+    welcomeOffline: "Hello! Live questions are unavailable right now, but the suggested questions below have prepared answers about Magdalena.",
+    chips: "Suggested questions",
+    placeholder: "Ask about Magdalena…",
+    label: "Your question",
+    send: "Send question",
+    privacy: "Please don't share personal information. Questions are not stored.",
+    loading: "Preparing an answer…",
+    live: "AI-generated from approved portfolio evidence. Magdalena can confirm any detail.",
+    prepared: "Prepared answer",
+    basedOn: "Based on: ",
+    unavailable: "The assistant is unavailable right now. Try one of the suggested questions.",
+    expand: "Expand chat",
+    reduce: "Reduce chat size",
+    minimise: "Minimise chat",
+    close: "Close chat",
+    restore: "Restore chat",
+    saved: "Conversation saved",
+    messages: (n: number) => `${n} message${n === 1 ? "" : "s"}`,
+    you: "You asked",
+    assistant: "Assistant",
+    received: "New answer from the assistant.",
+  },
+  pl: {
+    fab: "Zapytaj o Magdalenę",
+    subtitle: "Asystent AI portfolio · tylko zatwierdzone informacje",
+    aiNote: "Asystent AI, nie Magdalena. Odpowiedzi mogą zawierać błędy.",
+    welcome: "Dzień dobry! Odpowiadam na pytania o doświadczenie Magdaleny wyłącznie na podstawie informacji z tego portfolio. Zadaj pytanie albo wybierz jedną z propozycji.",
+    welcomeOffline: "Dzień dobry! Pytania na żywo są chwilowo niedostępne, ale proponowane pytania poniżej mają przygotowane odpowiedzi.",
+    chips: "Proponowane pytania",
+    placeholder: "Zapytaj o Magdalenę…",
+    label: "Twoje pytanie",
+    send: "Wyślij pytanie",
+    privacy: "Nie podawaj danych osobowych. Pytania nie są zapisywane.",
+    loading: "Przygotowuję odpowiedź…",
+    live: "Odpowiedź wygenerowana przez AI na podstawie zatwierdzonych informacji. Szczegóły może potwierdzić Magdalena.",
+    prepared: "Przygotowana odpowiedź",
+    basedOn: "Na podstawie: ",
+    unavailable: "Asystent jest teraz niedostępny. Spróbuj jednego z proponowanych pytań.",
+    expand: "Powiększ czat",
+    reduce: "Zmniejsz czat",
+    minimise: "Zminimalizuj czat",
+    close: "Zamknij czat",
+    restore: "Przywróć czat",
+    saved: "Rozmowa zapisana",
+    messages: (n: number) => `${n} ${n === 1 ? "wiadomość" : "wiadomości"}`,
+    you: "Twoje pytanie",
+    assistant: "Asystent",
+    received: "Nowa odpowiedź asystenta.",
+  },
+} as const;
+
+const MOBILE_QUERY = "(max-width: 640px)";
+
+function Icon({ d, size = 18 }: { d: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+const I = {
+  chat: "M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z",
+  send: "M5 12h14M13 6l6 6-6 6",
+  minus: "M5 12h14",
+  down: "M6 9l6 6 6-6",
+  up: "M6 15l6-6 6 6",
+  close: "M6 6l12 12M18 6L6 18",
+  expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+  shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
+};
+
+function Logo({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden="true">
+      <circle cx="15" cy="15" r="12" fill="none" stroke="#00A1E0" strokeWidth="3" strokeDasharray="66 10" strokeLinecap="round" />
+      <circle cx="15" cy="3" r="3" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+function Runs({ runs }: { runs: Inline[] }) {
+  return (
+    <>
+      {runs.map((r, i) => (r.strong ? <strong key={i}>{r.text}</strong> : <Fragment key={i}>{r.text}</Fragment>))}
+    </>
+  );
+}
+
+/** Renders an answer's Markdown as React text nodes only: no HTML from the model is ever inserted. */
+export function AnswerText({ text }: { text: string }) {
+  const blocks = parseMarkdown(text);
+  return (
+    <div className="chat-md">
+      {blocks.map((b, i) =>
+        b.type === "p" ? (
+          <p key={i}><Runs runs={b.inlines} /></p>
+        ) : b.type === "ul" ? (
+          <ul key={i}>{b.items.map((it, k) => <li key={k}><Runs runs={it} /></li>)}</ul>
+        ) : (
+          <ol key={i} start={b.start}>{b.items.map((it, k) => <li key={k}><Runs runs={it} /></li>)}</ol>
+        ),
+      )}
+    </div>
+  );
+}
+
+const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 export default function Assistant() {
-  const [lang, setLang] = useState<"en" | "pl">("en");
+  const [view, setView] = useState<View>("closed");
+  const [big, setBig] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [lang, setLang] = useState<Lang>("en");
   const [live, setLive] = useState(false);
-  const [sel, setSel] = useState<number | null>(0);
-  const [shown, setShown] = useState<Shown>({ text: suggestedQuestions[0].aEn, source: "Based on: " + suggestedQuestions[0].src, kind: "prepared" });
+  const [messages, setMessages] = useState<Message[]>([]);
   const [history, setHistory] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [asked, setAsked] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState("");
+
+  const nextId = useRef(1);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const restoreRef = useRef<HTMLButtonElement>(null);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastRef = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<"window" | "fab" | "restore" | null>(null);
+
+  const t = COPY[lang];
 
   useEffect(() => {
     fetch("/api/ask", { cache: "no-store" })
@@ -23,118 +157,299 @@ export default function Assistant() {
       .catch(() => setLive(false));
   }, []);
 
-  const pl = lang === "pl";
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY);
+    const update = () => setMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
-  function showPrepared(i: number, l: "en" | "pl" = lang) {
+  // On phones the chat covers the screen, so the page behind it must not scroll.
+  useEffect(() => {
+    if (!(mobile && view === "open")) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobile, view]);
+
+  // Focus management after a view change.
+  useEffect(() => {
+    const target = focusAfter.current;
+    focusAfter.current = null;
+    if (target === "window") (inputRef.current ?? headingRef.current)?.focus();
+    else if (target === "fab") fabRef.current?.focus();
+    else if (target === "restore") restoreRef.current?.focus();
+  }, [view]);
+
+  // Keep the newest message in view: the start of a new answer, or the bottom for a question or the loading state.
+  useLayoutEffect(() => {
+    if (view !== "open") return;
+    const list = listRef.current;
+    if (!list) return;
+    const last = messages[messages.length - 1];
+    if (!busy && last?.role === "assistant" && lastRef.current) {
+      list.scrollTop = Math.max(0, lastRef.current.offsetTop - list.offsetTop - 12);
+    } else {
+      list.scrollTop = list.scrollHeight;
+    }
+  }, [messages, busy, view]);
+
+  const open = useCallback(() => {
+    focusAfter.current = "window";
+    setView("open");
+  }, []);
+  const close = useCallback(() => {
+    focusAfter.current = "fab";
+    setView("closed");
+  }, []);
+  const minimise = useCallback(() => {
+    focusAfter.current = "restore";
+    setView("minimised");
+  }, []);
+
+  const add = (m: NewMessage) => {
+    const id = nextId.current++;
+    setMessages((ms) => [...ms, { ...m, id }]);
+  };
+
+  function prepared(i: number, l: Lang): NewMessage {
     const q = suggestedQuestions[i];
-    setShown({ text: l === "pl" ? q.aPl : q.aEn, source: (l === "pl" ? "Na podstawie: " : "Based on: ") + q.src, kind: "prepared" });
+    return { role: "assistant", text: l === "pl" ? q.aPl : q.aEn, kind: "prepared", source: COPY[l].basedOn + q.src, lang: l };
   }
 
-  async function send(question: string, questionId: number | null) {
+  async function ask(question: string, questionId: number | null) {
+    if (busy) return;
+    const l = lang;
+    add({ role: "user", text: question });
+    setDraft("");
+    if (!live) {
+      if (questionId !== null) {
+        add(prepared(questionId, l));
+        setAnnounce(COPY[l].received);
+      }
+      return;
+    }
     setBusy(true);
-    setAsked(question);
     try {
       const r = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, lang, history, questionId }),
+        body: JSON.stringify({ question, lang: l, history, questionId }),
       });
       const d = (await r.json()) as { status?: string; answer?: string; source?: string | null; prepared?: boolean; limited?: boolean };
       if (d.status === "ok" && d.answer) {
-        setShown({ text: d.answer, source: null, kind: "live" });
+        add({ role: "assistant", text: d.answer, kind: "live", source: null, lang: l });
         setHistory((h) => [...h, { role: "user" as const, content: question }, { role: "assistant" as const, content: d.answer! }].slice(-8));
       } else if (d.answer) {
-        setShown({ text: d.answer, source: d.source ?? null, kind: d.prepared ? "prepared" : "notice", limited: d.limited });
+        add({ role: "assistant", text: d.answer, kind: d.prepared ? "prepared" : "notice", source: d.source ? COPY[l].basedOn + d.source : null, lang: l, limited: d.limited });
       } else throw new Error("no answer");
     } catch {
-      if (questionId !== null) showPrepared(questionId);
-      else setShown({ text: pl ? "Asystent jest teraz niedostępny. Spróbuj jednego z przykładowych pytań." : "The assistant is unavailable right now. Try one of the suggested questions.", source: null, kind: "notice" });
+      add(questionId !== null ? prepared(questionId, l) : { role: "assistant", text: COPY[l].unavailable, kind: "notice", source: null, lang: l });
     } finally {
       setBusy(false);
+      setAnnounce(COPY[l].received);
     }
   }
 
-  function pick(i: number) {
-    setSel(i);
-    const q = suggestedQuestions[i];
-    if (live) void send(pl ? q.pl : q.en, i);
-    else {
-      setAsked(null);
-      showPrepared(i);
+  function submit() {
+    const q = draft.trim();
+    if (q.length < 2 || busy || !live) return;
+    void ask(q, null);
+  }
+
+  function onWindowKey(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+      return;
+    }
+    // On phones the chat is modal: keep Tab inside it.
+    if (e.key === "Tab" && mobile && windowRef.current) {
+      const items = Array.from(windowRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   }
 
-  function switchLang(l: "en" | "pl") {
-    setLang(l);
-    if (!live && sel !== null) showPrepared(sel, l);
+  function onInputKey(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      submit();
+    }
   }
+
+  const count = messages.length;
+  const pl = lang === "pl";
+  const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
 
   return (
-    <div className="assistant">
-      <div className="assistant-head">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 800 }}>Ask about Magdalena</div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--ice)" }}>AI PORTFOLIO ASSISTANT</div>
-          </div>
-          <div className="lang" role="group" aria-label="Answer language">
-            <button aria-pressed={!pl} onClick={() => switchLang("en")}>EN</button>
-            <button aria-pressed={pl} onClick={() => switchLang("pl")}>PL</button>
-          </div>
+    <>
+      <div className="sr-only" aria-live="polite">{announce}</div>
+
+      {view === "closed" && (
+        <button ref={fabRef} type="button" className="chat-fab" onClick={open} aria-haspopup="dialog" aria-expanded="false" aria-controls="chat-window" aria-label={count ? `${t.fab}, ${t.messages(count)}` : t.fab}>
+          <Icon d={I.chat} size={20} />
+          <span className="chat-fab-label">{t.fab}</span>
+          {count > 0 && <span className="chat-fab-count" aria-hidden="true">{count}</span>}
+        </button>
+      )}
+
+      {view === "minimised" && (
+        <div className="chat-min">
+          <button ref={restoreRef} type="button" className="chat-min-restore" onClick={open} aria-expanded="false" aria-controls="chat-window" aria-label={`${t.restore}: ${count ? t.messages(count) : t.saved}`}>
+            <span className="chat-avatar chat-avatar-sm"><Logo size={20} /></span>
+            <span className="chat-min-text">
+              <span className="chat-min-title">{t.fab}</span>
+              <span className="chat-min-sub">{count ? t.messages(count) : t.saved}</span>
+            </span>
+            <Icon d={I.up} />
+          </button>
+          <button type="button" className="chat-icon-btn" onClick={close} aria-label={t.close} title={t.close}>
+            <Icon d={I.close} />
+          </button>
         </div>
-        <div style={{ fontSize: 13, color: "var(--ice)", lineHeight: 1.4 }}>
-          {pl
-            ? "Odpowiada na pytania o Magdalenę wyłącznie na podstawie zatwierdzonych informacji z tego portfolio. To AI, nie Magdalena."
-            : "Answers about Magdalena from this portfolio's approved evidence only. It is an AI, not Magdalena."}
-        </div>
-      </div>
-      <div className="assistant-body">
-        <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.06em" }}>{pl ? "PRZYKŁADOWE PYTANIA" : "SUGGESTED QUESTIONS"}</div>
-        <div className="stack-sm">
-          {suggestedQuestions.map((q, i) => (
-            <button key={q.en} className="qbtn" aria-pressed={sel === i} disabled={busy} onClick={() => pick(i)}>
-              {pl ? q.pl : q.en}
+      )}
+
+      <div
+        id="chat-window"
+        ref={windowRef}
+        role="dialog"
+        aria-modal={mobile ? true : undefined}
+        aria-labelledby="chat-title"
+        className={`chat-window${big ? " chat-window-big" : ""}`}
+        hidden={view !== "open"}
+        onKeyDown={onWindowKey}
+      >
+        <div className="chat-head">
+          <div className="chat-head-row">
+            <span className="chat-avatar"><Logo size={24} /></span>
+            <div className="chat-head-text">
+              <h2 id="chat-title" ref={headingRef} tabIndex={-1} className="chat-title">Ask about Magdalena</h2>
+              <div className="chat-subtitle">{t.subtitle}</div>
+            </div>
+            {!mobile && (
+              <button type="button" className="chat-icon-btn" onClick={() => setBig((b) => !b)} aria-label={big ? t.reduce : t.expand} title={big ? t.reduce : t.expand} aria-pressed={big}>
+                <Icon d={big ? I.shrink : I.expand} />
+              </button>
+            )}
+            <button type="button" className="chat-icon-btn" onClick={minimise} aria-label={t.minimise} title={t.minimise}>
+              <Icon d={mobile ? I.down : I.minus} />
             </button>
-          ))}
+            <button type="button" className="chat-icon-btn" onClick={close} aria-label={t.close} title={t.close}>
+              <Icon d={I.close} />
+            </button>
+          </div>
+          <div className="chat-head-row chat-head-row2">
+            <div className="chat-ainote">{t.aiNote}</div>
+            <div className="lang chat-lang" role="group" aria-label={pl ? "Język odpowiedzi" : "Answer language"}>
+              <button type="button" aria-pressed={!pl} onClick={() => setLang("en")}>EN</button>
+              <button type="button" aria-pressed={pl} onClick={() => setLang("pl")} lang="pl">PL</button>
+            </div>
+          </div>
         </div>
 
-        <div className={shown.limited ? "status status-warn" : "answer"} aria-live="polite" aria-busy={busy}>
-          {asked && <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)" }}>{asked}</div>}
-          <div>{busy ? (pl ? "Przygotowuję odpowiedź…" : "Preparing an answer…") : shown.text}</div>
-          {!busy && shown.source && <div className="muted" style={{ fontSize: 12 }}>{shown.source}</div>}
-          {!busy && shown.kind === "live" && (
-            <div className="muted" style={{ fontSize: 12 }}>
-              {pl ? "Odpowiedź wygenerowana przez AI na podstawie zatwierdzonych informacji. Szczegóły może potwierdzić Magdalena." : "AI-generated from approved portfolio evidence. Magdalena can confirm any detail."}
+        <div ref={listRef} className="chat-list" aria-label={pl ? "Rozmowa" : "Conversation"} role="log" aria-busy={busy}>
+          <div className="chat-bubble chat-bubble-ai">{live ? t.welcome : t.welcomeOffline}</div>
+
+          {count === 0 && (
+            <div className="chat-suggest">
+              <div className="chat-suggest-title" id="chat-suggest-title">{t.chips}</div>
+              <ul className="chat-suggest-list" aria-labelledby="chat-suggest-title">
+                {suggestedQuestions.map((q, i) => (
+                  <li key={q.en}>
+                    <button type="button" className="chat-chip" disabled={busy} onClick={() => void ask(pl ? q.pl : q.en, i)} lang={pl ? "pl" : "en"}>
+                      {pl ? q.pl : q.en}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
-          {!busy && shown.kind === "prepared" && !live && (
-            <div className="muted" style={{ fontSize: 12 }}>{pl ? "Przygotowana odpowiedź." : "Prepared answer."}</div>
+
+          {messages.map((m) =>
+            m.role === "user" ? (
+              <div key={m.id} className="chat-row chat-row-user">
+                <span className="sr-only">{t.you}: </span>
+                <div className="chat-bubble chat-bubble-user">{m.text}</div>
+              </div>
+            ) : (
+              <div key={m.id} ref={m.id === lastAssistantId ? lastRef : undefined} className="chat-row chat-row-ai" lang={m.lang}>
+                <span className="sr-only">{t.assistant}: </span>
+                <div className={`chat-bubble chat-bubble-ai${m.limited ? " chat-bubble-warn" : ""}`}>
+                  <AnswerText text={m.text} />
+                </div>
+                {m.kind === "live" && <div className="chat-meta">{COPY[m.lang].live}</div>}
+                {m.kind === "prepared" && (
+                  <div className="chat-meta">
+                    {COPY[m.lang].prepared}
+                    {m.source ? ` · ${m.source}` : ""}
+                  </div>
+                )}
+              </div>
+            ),
+          )}
+
+          {busy && (
+            <div className="chat-bubble chat-bubble-ai chat-loading" role="status">
+              <span className="chat-dots" aria-hidden="true"><span /><span /><span /></span>
+              <span>{t.loading}</span>
+            </div>
           )}
         </div>
 
-        {live ? (
-          <form
-            className="stack-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = draft.trim();
-              if (q.length < 2 || busy) return;
-              setSel(null);
-              setDraft("");
-              void send(q, null);
-            }}
-          >
-            <label className="field" htmlFor="ask-input">{pl ? "Twoje pytanie" : "Your question"}</label>
-            <textarea id="ask-input" className="input" rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={pl ? "Zapytaj o doświadczenie Magdaleny" : "Ask about Magdalena's experience"} />
-            <button className="btn btn-primary" type="submit" disabled={busy || draft.trim().length < 2} style={{ alignSelf: "flex-start" }}>{pl ? "Zapytaj" : "Ask"}</button>
-          </form>
-        ) : (
-          <div className="muted" style={{ fontSize: 12 }}>{pl ? "Pytania na żywo są chwilowo niedostępne; przykładowe pytania mają przygotowane odpowiedzi." : "Live questions are unavailable right now; suggested questions have prepared answers."}</div>
-        )}
-        <div className="muted" style={{ fontSize: 11, borderTop: "1px solid var(--line-soft)", paddingTop: 10 }}>
-          {pl ? "Nie podawaj danych osobowych. Pytania nie są zapisywane." : "Please don't share personal information. Questions are not stored."}
+        <div className="chat-foot">
+          {count > 0 && (
+            <div className="chat-chips-row" role="group" aria-label={t.chips}>
+              {suggestedQuestions.map((q, i) => (
+                <button key={q.en} type="button" className="chat-chip-sm" disabled={busy} onClick={() => void ask(pl ? q.pl : q.en, i)}>
+                  {pl ? q.pl : q.en}
+                </button>
+              ))}
+            </div>
+          )}
+          {live && (
+            <form
+              className="chat-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+            >
+              <label htmlFor="chat-input" className="sr-only">{t.label}</label>
+              <textarea
+                id="chat-input"
+                ref={inputRef}
+                className="chat-input"
+                rows={1}
+                maxLength={500}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onInputKey}
+                placeholder={t.placeholder}
+                lang={pl ? "pl" : "en"}
+              />
+              <button type="submit" className="chat-send" disabled={busy || draft.trim().length < 2} aria-label={t.send} title={t.send}>
+                <Icon d={I.send} />
+              </button>
+            </form>
+          )}
+          <div className="chat-privacy">
+            <span>{t.privacy}</span>
+            {live && <span aria-hidden="true">{draft.length}/500</span>}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

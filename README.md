@@ -1,7 +1,7 @@
 # FULL CIRCLE | Magdalena Sendal
 
 Independent candidate portfolio for the Salesforce **Territory Account Executive – Polish speaker** role (JR370360).
-Implements approved prototype 0.4.1 (approved 16 Dec 2026). Version **0.5.0**.
+Implements approved prototype 0.4.1 (approved 16 Dec 2026). Version **0.5.1** (floating assistant).
 
 > FULL CIRCLE is an independent, Claude-powered portfolio project. It is not connected to any Salesforce organisation or data, is not powered by Agentforce, and is not an official Claudeforce or Salesforce implementation.
 
@@ -20,7 +20,7 @@ Implements approved prototype 0.4.1 (approved 16 Dec 2026). Version **0.5.0**.
 ## Key behaviour
 
 - **Seven tabs:** Home, Journey, Role Fit, Poland Territory, The Agentic Era, Proof, First 90 Days. Deep links use `#journey`, `#role-fit` and so on.
-- **Ask about Magdalena:** third-person AI portfolio assistant, answering only from approved content. If the assistant is switched off or unavailable, the six suggested questions show prepared answers in English and Polish.
+- **Ask about Magdalena:** floating chat (bottom-right, closed by default) with a third-person AI portfolio assistant, answering only from approved content. If the assistant is switched off or unavailable, the six suggested questions show prepared answers in English and Polish.
 - **Budget and limits:** 50 questions a day across the site, a $3 daily application cap, and 3 questions per 5 minutes or 10 per day per visitor. Reservations are atomic and sized for the worst case. Automatic retries are off. Only complete answers are shown.
 - **Privacy:** `X-Robots-Tag` plus robots meta tags (`noindex, nofollow, noarchive, nosnippet, noimageindex`) on every route, and `Referrer-Policy: no-referrer`. robots.txt allows crawling so these can be read. No sitemap, no analytics, fonts self-hosted.
 - **Evaluation page** (`/admin/eval`): returns 404 unless `EVAL_ENABLED=true`. Server-side passphrase sign-in, a separate $5 budget, removed before launch.
