@@ -16,7 +16,7 @@ import type { ModelId, Prices } from "./models";
 import { reservationMicro, actualCostMicro, estimateTokens } from "./cost";
 import { fallbackAnswer, type FallbackReason } from "./fallback";
 import type { BudgetKeys, BudgetStore } from "../store/budget";
-import type { Limiter, LimitWindow } from "../store/ratelimit";
+import { limitResetMs, type Limiter, type LimitInfo, type LimitWindow } from "../store/ratelimit";
 import type { StatsSink } from "../store/stats";
 import type { AskInput, Turn } from "../security/request";
 import type { Effort } from "../config";
@@ -62,13 +62,13 @@ export type AskMeta = {
 
 export type AskResult =
   | { status: "ok"; answer: string; meta: AskMeta }
-  | { status: "fallback"; reason: FallbackReason; answer: string; source: string | null; prepared: boolean; meta: AskMeta };
+  | { status: "fallback"; reason: FallbackReason; answer: string; source: string | null; prepared: boolean; limit?: LimitInfo; meta: AskMeta };
 
 const RESERVATION_TTL_MS = 10 * 60 * 1000;
 
-function fallback(reason: FallbackReason, input: AskInput, meta: AskMeta): AskResult {
+function fallback(reason: FallbackReason, input: AskInput, meta: AskMeta, limit?: LimitInfo): AskResult {
   const f = fallbackAnswer(reason, input.lang, input.questionId);
-  return { status: "fallback", reason, ...f, meta };
+  return { status: "fallback", reason, ...f, ...(limit ? { limit } : {}), meta };
 }
 
 async function countTokens(deps: AskDeps, model: ModelId, system: string, messages: Turn[]) {
@@ -90,19 +90,23 @@ export async function ask(deps: AskDeps, a: AskArgs): Promise<AskResult> {
     const rl = await deps.limiter.hit(a.rateWindows);
     if (!rl.ok) {
       await stat({ rate_limited: 1 });
-      return fallback("rate_limited", input, meta);
+      // Windows are [5-minute, daily] (see visitorWindows). A refused hit is not counted.
+      const kind = rl.windowIndex === 0 ? "temporary" : "visitor_daily";
+      return fallback("rate_limited", input, meta, { kind, retryAtMs: limitResetMs(kind, deps.now()) });
     }
   }
 
   // 2–3. Count the complete request; trim oldest history to fit the cap
   let history = [...input.history];
-  let messages: Turn[] = [...history, { role: "user", content: input.question }];
+  // The visitor's EN/PL choice is passed to the model as a short site note after the question.
+  const question = `${input.question}\n\n(Answer language: ${input.lang === "pl" ? "Polish" : "English"})`;
+  let messages: Turn[] = [...history, { role: "user", content: question }];
   let counted = await countTokens(deps, a.model, a.system, messages);
   let trimmed = 0;
   while (counted.tokens > a.maxInputTokens && history.length >= 2) {
     history = history.slice(2);
     trimmed += 2;
-    messages = [...history, { role: "user", content: input.question }];
+    messages = [...history, { role: "user", content: question }];
     counted = await countTokens(deps, a.model, a.system, messages);
   }
   meta.countedInputTokens = counted.tokens;
@@ -129,7 +133,7 @@ export async function ask(deps: AskDeps, a: AskArgs): Promise<AskResult> {
   });
   if (!r.ok) {
     await stat({ [`fallback_${r.reason}`]: 1 });
-    return fallback(r.reason, input, meta);
+    return fallback(r.reason, input, meta, { kind: "site_daily", retryAtMs: limitResetMs("site_daily", deps.now()) });
   }
 
   // 5. One call, no retries

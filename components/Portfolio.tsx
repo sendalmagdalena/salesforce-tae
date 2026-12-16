@@ -24,7 +24,7 @@ export type TabId = (typeof TABS)[number]["id"];
 
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
-export default function Portfolio() {
+export default function Portfolio({ contactUrl }: { contactUrl: string | null }) {
   const [tab, setTab] = useState<TabId>("home");
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export default function Portfolio() {
       </footer>
 
       {/* One floating assistant for the whole page: it stays mounted across all seven sections, so the conversation is kept. */}
-      <Assistant />
+      <Assistant contactUrl={contactUrl} />
     </>
   );
 }

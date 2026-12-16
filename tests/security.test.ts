@@ -91,8 +91,8 @@ describe("configuration", () => {
     expect(c.model).toBe("claude-sonnet-5-5");
     expect(c.dailySpendCapUsd).toBe(3);
     expect(c.dailyQuestionLimit).toBe(50);
-    expect(c.perVisitor5Min).toBe(3);
-    expect(c.perVisitorDay).toBe(10);
+    expect(c.perVisitor5Min).toBe(5);
+    expect(c.perVisitorDay).toBe(20);
     expect(c.maxOutputTokens).toBe(1500);
     expect(assistantReady(c)).toBe(false);
     expect(c.evalEnabled).toBe(false);

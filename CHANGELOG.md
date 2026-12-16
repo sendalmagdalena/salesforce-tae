@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.2 — 16 Dec 2026 (limits and human-to-human note)
+
+- Limits: 5 live questions per 5 minutes and 20 per day per visitor (were 3 and 10). Unchanged: 50 live questions per day across the site and the $3 daily application cap.
+- Prepared answers for suggested questions are available during every limit (5-minute, visitor daily, site-wide and spend cap). They are shown without a model call and are not counted against any allowance.
+- The question endpoint now says which limit applied (`temporary`, `visitor_daily` or `site_daily`) and when it resets. No configuration values are exposed.
+- Limit-reached experience: Magdalena's personal note ("Let's continue the conversation, human to human.") in English and Polish, with a LinkedIn button; a status bar above the question box with the next-question time (temporary) or "tomorrow" (daily); the question box is disabled until the reset and re-enabled automatically. The note appears once per visit; later limits show a short pointer. Conversation history is kept. Focus moves to the note for keyboard and screen-reader users.
+- New optional setting `CONTACT_LINKEDIN_URL`: only a LinkedIn profile address is accepted; without it the button is hidden. No email address or phone number is published.
+- Assistant instructions: lead with strengths and evidence; no defensive openings; Polish market experience stated plainly, with the regional-coverage clarification only when the question is about territory scope; no Agentforce or development areas in answers about strengths or differentiation; "about 9.5 years" used consistently.
+- Natural Polish business language: English sales terms kept (pipeline, prospecting, discovery, whitespace, MEDDPICC and others) and preferred phrasings for installed base, net-new logos, motions and execution.
+- The selected EN/PL language is now passed to the model with each question, so answers follow the switch.
+- Chat interface fully localised in Polish, including the chat title, labels and status messages.
+- Unchanged: API keys, model and model settings, Upstash, privacy headers and noindex, origin checks, budget reservations, evaluation page.
+
 ## 0.5.1 — 16 Dec 2026 (floating assistant)
 
 - "Ask about Magdalena" is now a floating chat: closed by default, opened from a blue button in the bottom-right corner, with expand, minimise and close controls. The permanent sidebar and the header button are removed, so the portfolio uses the full width.

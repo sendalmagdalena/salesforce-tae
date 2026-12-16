@@ -84,7 +84,7 @@ describe("Assistant instructions (0.5.1)", () => {
   it("asks for confident, evidence-led answers without volunteered caveats", () => {
     expect(SYSTEM_PROMPT).toMatch(/commercially confident/);
     expect(SYSTEM_PROMPT).toMatch(/Do not add disclaimers, hedges or caveats the question did not raise/);
-    expect(SYSTEM_PROMPT).toMatch(/Mention a gap or development area only when/);
+    expect(SYSTEM_PROMPT).toMatch(/When a question does ask about a gap or development area, state it once/);
   });
 
   it("describes the formatting the site can render", () => {

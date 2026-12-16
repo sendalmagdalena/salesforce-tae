@@ -6,14 +6,18 @@ import { parseMarkdown, type Inline } from "@/lib/markdown";
 
 type Lang = "en" | "pl";
 type Turn = { role: "user" | "assistant"; content: string };
+type LimitKind = "temporary" | "visitor_daily" | "site_daily";
+type Limit = { kind: LimitKind; retryAtMs: number };
 type NewMessage =
   | { role: "user"; text: string }
+  | { role: "note"; lang: Lang }
   | { role: "assistant"; text: string; kind: "live" | "prepared" | "notice"; source: string | null; lang: Lang; limited?: boolean };
 type Message = NewMessage & { id: number };
 type View = "closed" | "open" | "minimised";
 
 const COPY = {
   en: {
+    title: "Ask about Magdalena",
     fab: "Ask about Magdalena",
     subtitle: "AI portfolio assistant · approved evidence only",
     aiNote: "An AI assistant, not Magdalena. Answers can contain mistakes.",
@@ -39,8 +43,28 @@ const COPY = {
     you: "You asked",
     assistant: "Assistant",
     received: "New answer from the assistant.",
+    group: "Answer language",
+    conversation: "Conversation",
+    noteLabel: "A note from Magdalena",
+    noteTitle: "Let's continue the conversation, human to human.",
+    noteP1: "I'm delighted that you're exploring my experience and asking questions. I built this AI assistant to give you an interactive introduction to my professional journey, but some of the best conversations happen between people.",
+    noteP2: "I'd love to hear your questions directly, share more about my experience and discuss how I could contribute to Salesforce's success in Poland.",
+    contact: "Contact Magdalena on LinkedIn",
+    newTab: "(opens LinkedIn in a new tab)",
+    still: "Suggested questions still have prepared answers.",
+    temp: (time: string, mins: number) => `You can ask your next question at ${time}, ${mins < 1 ? "in less than a minute" : `in about ${mins} minute${mins === 1 ? "" : "s"}`}.`,
+    visitorDay: (when: string) => `You've used today's live questions. You can ask more ${when}.`,
+    siteDay: (when: string) => `The assistant has answered all the live questions it can today. It will be available again ${when}.`,
+    tomorrow: "tomorrow",
+    laterToday: (time: string) => `from ${time}`,
+    phTemp: (time: string) => `Next question available at ${time}`,
+    phDay: "Live questions return tomorrow",
+    phLater: (time: string) => `Live questions return at ${time}`,
+    paused: "Live questions are paused for now. See the note above.",
+    locale: "en-GB",
   },
   pl: {
+    title: "Zapytaj o Magdalenę",
     fab: "Zapytaj o Magdalenę",
     subtitle: "Asystent AI portfolio · tylko zatwierdzone informacje",
     aiNote: "Asystent AI, nie Magdalena. Odpowiedzi mogą zawierać błędy.",
@@ -66,8 +90,27 @@ const COPY = {
     you: "Twoje pytanie",
     assistant: "Asystent",
     received: "Nowa odpowiedź asystenta.",
+    group: "Język odpowiedzi",
+    conversation: "Rozmowa",
+    noteLabel: "Wiadomość od Magdaleny",
+    noteTitle: "Porozmawiajmy dalej – jak człowiek z człowiekiem.",
+    noteP1: "Bardzo się cieszę, że poznajesz moje doświadczenie i zadajesz pytania. Stworzyłam tego asystenta AI, aby w interaktywny sposób przedstawić moją ścieżkę zawodową, ale najlepsze rozmowy często toczą się między ludźmi.",
+    noteP2: "Chętnie odpowiem na Twoje pytania osobiście, opowiem więcej o swoim doświadczeniu i porozmawiam o tym, jak mogłabym przyczynić się do sukcesu Salesforce w Polsce.",
+    contact: "Napisz do Magdaleny na LinkedIn",
+    newTab: "(otwiera LinkedIn w nowej karcie)",
+    still: "Proponowane pytania nadal mają przygotowane odpowiedzi.",
+    temp: (time: string, mins: number) => `Kolejne pytanie możesz zadać o ${time}, ${mins < 1 ? "czyli za niecałą minutę" : `czyli za około ${mins === 1 ? "minutę" : mins <= 4 ? `${mins} minuty` : `${mins} minut`}`}.`,
+    visitorDay: (when: string) => `Wykorzystano dzisiejszy limit pytań na żywo. Kolejne pytania możesz zadać ${when}.`,
+    siteDay: (when: string) => `Asystent odpowiedział już dziś na wszystkie pytania na żywo, na które mógł. Będzie ponownie dostępny ${when}.`,
+    tomorrow: "jutro",
+    laterToday: (time: string) => `od ${time}`,
+    phTemp: (time: string) => `Kolejne pytanie o ${time}`,
+    phDay: "Pytania na żywo wrócą jutro",
+    phLater: (time: string) => `Pytania na żywo wrócą o ${time}`,
+    paused: "Pytania na żywo są chwilowo wstrzymane. Szczegóły w wiadomości powyżej.",
+    locale: "pl-PL",
   },
-} as const;
+};
 
 const MOBILE_QUERY = "(max-width: 640px)";
 
@@ -87,6 +130,8 @@ const I = {
   close: "M6 6l12 12M18 6L6 18",
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
   shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
+  linkedin: "M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z",
+  clock: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
 };
 
 function Logo({ size }: { size: number }) {
@@ -124,9 +169,51 @@ export function AnswerText({ text }: { text: string }) {
   );
 }
 
+function clock(ms: number, locale: string) {
+  return new Date(ms).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+}
+function sameLocalDay(a: number, b: number) {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}
+/** The status line and input placeholder for an active limit, in the visitor's own time zone. */
+export function limitText(limit: Limit, nowMs: number, lang: Lang) {
+  const c = COPY[lang];
+  const time = clock(limit.retryAtMs, c.locale);
+  if (limit.kind === "temporary") {
+    const left = limit.retryAtMs - nowMs;
+    return { status: c.temp(time, left < 60_000 ? 0 : Math.ceil(left / 60_000)), placeholder: c.phTemp(time) };
+  }
+  const today = sameLocalDay(limit.retryAtMs, nowMs);
+  const when = today ? c.laterToday(time) : c.tomorrow;
+  return { status: (limit.kind === "visitor_daily" ? c.visitorDay : c.siteDay)(when), placeholder: today ? c.phLater(time) : c.phDay };
+}
+
+function LimitNote({ lang, contactUrl }: { lang: Lang; contactUrl: string | null }) {
+  const c = COPY[lang];
+  return (
+    <article className="chat-note" aria-labelledby={`chat-note-title-${lang}`} lang={lang}>
+      <div className="chat-note-head">
+        <span className="chat-note-avatar" aria-hidden="true">MS</span>
+        <span className="chat-note-label">{c.noteLabel}</span>
+      </div>
+      <h3 id={`chat-note-title-${lang}`} className="chat-note-title" tabIndex={-1}>{c.noteTitle}</h3>
+      <p>{c.noteP1}</p>
+      <p>{c.noteP2}</p>
+      <div className="chat-note-sign">— Magdalena</div>
+      {contactUrl && (
+        <a className="chat-note-contact" href={contactUrl} target="_blank" rel="noopener noreferrer">
+          <Icon d={I.linkedin} />
+          {c.contact}
+          <span className="sr-only"> {c.newTab}</span>
+        </a>
+      )}
+    </article>
+  );
+}
+
 const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
-export default function Assistant() {
+export default function Assistant({ contactUrl = null }: { contactUrl?: string | null }) {
   const [view, setView] = useState<View>("closed");
   const [big, setBig] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -137,6 +224,9 @@ export default function Assistant() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [announce, setAnnounce] = useState("");
+  const [limit, setLimit] = useState<Limit | null>(null);
+  const [noteShown, setNoteShown] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   const nextId = useRef(1);
   const fabRef = useRef<HTMLButtonElement>(null);
@@ -156,6 +246,23 @@ export default function Assistant() {
       .then((d: { live?: boolean }) => setLive(!!d.live))
       .catch(() => setLive(false));
   }, []);
+
+  // While a limit applies, keep the time shown current and lift the limit when it resets.
+  useEffect(() => {
+    if (!limit) return;
+    const tick = () => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= limit.retryAtMs) setLimit(null);
+    };
+    tick();
+    const id = window.setInterval(tick, 15_000);
+    const end = window.setTimeout(tick, Math.max(0, limit.retryAtMs - Date.now()) + 250);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(end);
+    };
+  }, [limit]);
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_QUERY);
@@ -179,10 +286,21 @@ export default function Assistant() {
   useEffect(() => {
     const target = focusAfter.current;
     focusAfter.current = null;
-    if (target === "window") (inputRef.current ?? headingRef.current)?.focus();
+    if (target === "window") (inputRef.current && !inputRef.current.disabled ? inputRef.current : headingRef.current)?.focus();
     else if (target === "fab") fabRef.current?.focus();
     else if (target === "restore") restoreRef.current?.focus();
   }, [view]);
+
+  // When a limit starts, the question box is disabled; move focus to the note (or the chat heading) so it is not lost.
+  const focusLimit = useRef(false);
+  useEffect(() => {
+    if (!focusLimit.current || view !== "open") return;
+    focusLimit.current = false;
+    const titles = windowRef.current?.querySelectorAll<HTMLElement>(".chat-note-title");
+    const last = messages[messages.length - 1];
+    if (last?.role === "note" && titles?.length) titles[titles.length - 1].focus();
+    else headingRef.current?.focus();
+  }, [messages, view]);
 
   // Keep the newest message in view: the start of a new answer, or the bottom for a question or the loading state.
   useLayoutEffect(() => {
@@ -190,7 +308,7 @@ export default function Assistant() {
     const list = listRef.current;
     if (!list) return;
     const last = messages[messages.length - 1];
-    if (!busy && last?.role === "assistant" && lastRef.current) {
+    if (!busy && last && last.role !== "user" && lastRef.current) {
       list.scrollTop = Math.max(0, lastRef.current.offsetTop - list.offsetTop - 12);
     } else {
       list.scrollTop = list.scrollHeight;
@@ -220,12 +338,16 @@ export default function Assistant() {
     return { role: "assistant", text: l === "pl" ? q.aPl : q.aEn, kind: "prepared", source: COPY[l].basedOn + q.src, lang: l };
   }
 
+  const limitActive = !!limit && now < limit.retryAtMs;
+
   async function ask(question: string, questionId: number | null) {
     if (busy) return;
     const l = lang;
+    if (limitActive && questionId === null) return;
     add({ role: "user", text: question });
     setDraft("");
-    if (!live) {
+    // Prepared answers need no live call: offline, or while a limit applies. They cost nothing and are not counted.
+    if (!live || limitActive) {
       if (questionId !== null) {
         add(prepared(questionId, l));
         setAnnounce(COPY[l].received);
@@ -239,24 +361,46 @@ export default function Assistant() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, lang: l, history, questionId }),
       });
-      const d = (await r.json()) as { status?: string; answer?: string; source?: string | null; prepared?: boolean; limited?: boolean };
+      const d = (await r.json()) as {
+        status?: string; answer?: string; source?: string | null; prepared?: boolean; limited?: boolean;
+        limit?: { kind?: string; retryAt?: string };
+      };
+      const retryAtMs = d.limit?.retryAt ? Date.parse(d.limit.retryAt) : NaN;
+      const kind = d.limit?.kind;
+      const newLimit: Limit | null =
+        (kind === "temporary" || kind === "visitor_daily" || kind === "site_daily") && Number.isFinite(retryAtMs) ? { kind, retryAtMs } : null;
+      if (newLimit) {
+        setNow(Date.now());
+        setLimit(newLimit);
+      }
+      if (newLimit && !d.prepared) {
+        focusLimit.current = true;
+        // A typed question hit a limit: Magdalena's note the first time, then a short pointer to it.
+        if (!noteShown) {
+          add({ role: "note", lang: l });
+          setNoteShown(true);
+        } else add({ role: "assistant", text: COPY[l].paused, kind: "notice", source: null, lang: l });
+        const lt = limitText(newLimit, Date.now(), l);
+        setAnnounce(`${COPY[l].noteTitle} ${lt.status}`);
+        return;
+      }
       if (d.status === "ok" && d.answer) {
         add({ role: "assistant", text: d.answer, kind: "live", source: null, lang: l });
         setHistory((h) => [...h, { role: "user" as const, content: question }, { role: "assistant" as const, content: d.answer! }].slice(-8));
       } else if (d.answer) {
-        add({ role: "assistant", text: d.answer, kind: d.prepared ? "prepared" : "notice", source: d.source ? COPY[l].basedOn + d.source : null, lang: l, limited: d.limited });
+        add({ role: "assistant", text: d.answer, kind: d.prepared ? "prepared" : "notice", source: d.source ? COPY[l].basedOn + d.source : null, lang: l });
       } else throw new Error("no answer");
     } catch {
       add(questionId !== null ? prepared(questionId, l) : { role: "assistant", text: COPY[l].unavailable, kind: "notice", source: null, lang: l });
     } finally {
       setBusy(false);
-      setAnnounce(COPY[l].received);
+      setAnnounce((a) => (a.startsWith(COPY[l].noteTitle) ? a : COPY[l].received));
     }
   }
 
   function submit() {
     const q = draft.trim();
-    if (q.length < 2 || busy || !live) return;
+    if (q.length < 2 || busy || !live || limitActive) return;
     void ask(q, null);
   }
 
@@ -289,9 +433,10 @@ export default function Assistant() {
     }
   }
 
-  const count = messages.length;
+  const count = messages.filter((m) => m.role !== "note").length;
+  const lt = limitActive && limit ? limitText(limit, now, lang) : null;
   const pl = lang === "pl";
-  const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
+  const lastAssistantId = [...messages].reverse().find((m) => m.role !== "user")?.id;
 
   return (
     <>
@@ -327,6 +472,7 @@ export default function Assistant() {
         role="dialog"
         aria-modal={mobile ? true : undefined}
         aria-labelledby="chat-title"
+        lang={lang}
         className={`chat-window${big ? " chat-window-big" : ""}`}
         hidden={view !== "open"}
         onKeyDown={onWindowKey}
@@ -335,7 +481,7 @@ export default function Assistant() {
           <div className="chat-head-row">
             <span className="chat-avatar"><Logo size={24} /></span>
             <div className="chat-head-text">
-              <h2 id="chat-title" ref={headingRef} tabIndex={-1} className="chat-title">Ask about Magdalena</h2>
+              <h2 id="chat-title" ref={headingRef} tabIndex={-1} className="chat-title">{t.title}</h2>
               <div className="chat-subtitle">{t.subtitle}</div>
             </div>
             {!mobile && (
@@ -352,14 +498,14 @@ export default function Assistant() {
           </div>
           <div className="chat-head-row chat-head-row2">
             <div className="chat-ainote">{t.aiNote}</div>
-            <div className="lang chat-lang" role="group" aria-label={pl ? "Język odpowiedzi" : "Answer language"}>
+            <div className="lang chat-lang" role="group" aria-label={t.group}>
               <button type="button" aria-pressed={!pl} onClick={() => setLang("en")}>EN</button>
               <button type="button" aria-pressed={pl} onClick={() => setLang("pl")} lang="pl">PL</button>
             </div>
           </div>
         </div>
 
-        <div ref={listRef} className="chat-list" aria-label={pl ? "Rozmowa" : "Conversation"} role="log" aria-busy={busy}>
+        <div ref={listRef} className="chat-list" aria-label={t.conversation} role="log" aria-busy={busy}>
           <div className="chat-bubble chat-bubble-ai">{live ? t.welcome : t.welcomeOffline}</div>
 
           {count === 0 && (
@@ -378,7 +524,11 @@ export default function Assistant() {
           )}
 
           {messages.map((m) =>
-            m.role === "user" ? (
+            m.role === "note" ? (
+              <div key={m.id} ref={m.id === lastAssistantId ? lastRef : undefined} className="chat-row chat-row-note">
+                <LimitNote lang={m.lang} contactUrl={contactUrl} />
+              </div>
+            ) : m.role === "user" ? (
               <div key={m.id} className="chat-row chat-row-user">
                 <span className="sr-only">{t.you}: </span>
                 <div className="chat-bubble chat-bubble-user">{m.text}</div>
@@ -386,7 +536,7 @@ export default function Assistant() {
             ) : (
               <div key={m.id} ref={m.id === lastAssistantId ? lastRef : undefined} className="chat-row chat-row-ai" lang={m.lang}>
                 <span className="sr-only">{t.assistant}: </span>
-                <div className={`chat-bubble chat-bubble-ai${m.limited ? " chat-bubble-warn" : ""}`}>
+                <div className="chat-bubble chat-bubble-ai">
                   <AnswerText text={m.text} />
                 </div>
                 {m.kind === "live" && <div className="chat-meta">{COPY[m.lang].live}</div>}
@@ -409,6 +559,15 @@ export default function Assistant() {
         </div>
 
         <div className="chat-foot">
+          {lt && (
+            <div className="chat-limit" role="status">
+              <Icon d={I.clock} size={16} />
+              <span>
+                <strong>{lt.status}</strong>
+                <span className="chat-limit-sub">{t.still}</span>
+              </span>
+            </div>
+          )}
           {count > 0 && (
             <div className="chat-chips-row" role="group" aria-label={t.chips}>
               {suggestedQuestions.map((q, i) => (
@@ -436,10 +595,11 @@ export default function Assistant() {
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onInputKey}
-                placeholder={t.placeholder}
+                placeholder={lt ? lt.placeholder : t.placeholder}
+                disabled={!!lt}
                 lang={pl ? "pl" : "en"}
               />
-              <button type="submit" className="chat-send" disabled={busy || draft.trim().length < 2} aria-label={t.send} title={t.send}>
+              <button type="submit" className="chat-send" disabled={busy || !!lt || draft.trim().length < 2} aria-label={t.send} title={t.send}>
                 <Icon d={I.send} />
               </button>
             </form>

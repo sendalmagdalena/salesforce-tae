@@ -1,4 +1,4 @@
-# Environment variable register (v0.5.0)
+# Environment variable register (v0.5.2)
 
 All values are set in **Vercel → Project → Settings → Environment Variables**. None is ever sent to the browser, and none belongs in GitHub.
 Use values dedicated to this project only; do not reuse another project's keys, database or salts.
@@ -16,12 +16,13 @@ Use values dedicated to this project only; do not reuse another project's keys, 
 | `AI_RESERVATION_MARGIN` | Safety margin on token counts | Optional | `1.05` |
 | `AI_REQUEST_TIMEOUT_MS` | Timeout for the single model call | Optional | `30000` |
 | `AI_PRICE_INPUT_PER_MTOK` / `_OUTPUT_` / `_CACHE_WRITE_` / `_CACHE_READ_` | Price overrides (USD per million tokens) if Anthropic changes prices; the code holds verified prices for both allowed models | Optional | from code |
-| `RATE_LIMIT_PER_VISITOR_5MIN` | Questions per visitor per 5 minutes | Optional | `3` |
-| `RATE_LIMIT_PER_VISITOR_DAY` | Questions per visitor per UTC day | Optional | `10` |
+| `RATE_LIMIT_PER_VISITOR_5MIN` | Live questions per visitor per 5 minutes | Optional | `5` |
+| `RATE_LIMIT_PER_VISITOR_DAY` | Live questions per visitor per UTC day | Optional | `20` |
 | `IP_HASH_SALT` | Long random string; visitor IPs are stored only as salted hashes | Required for live answers | — |
 | `UPSTASH_REDIS_REST_URL` | Dedicated Upstash Redis database REST URL | Required for live answers | — |
 | `UPSTASH_REDIS_REST_TOKEN` | Its REST token | Required for live answers | — |
 | `REDIS_KEY_PREFIX` | Project namespace for every key | Optional | `fullcircle:` |
+| `CONTACT_LINKEDIN_URL` | Magdalena's LinkedIn profile for the contact button in her limit-reached note, e.g. `https://www.linkedin.com/in/…`. Only a LinkedIn profile address is accepted; anything else hides the button. Public: visible to anyone with the site link. Read at build time, so redeploy after changing it | Optional | button hidden |
 | `ALLOWED_ORIGINS` | Extra allowed origins, comma-separated, e.g. a custom domain. The deployment's own Vercel URLs are allowed automatically | Optional | — |
 | `EVAL_ENABLED` | `true` makes `/admin/eval` exist. **Development only; delete before launch** | Optional | off |
 | `EVAL_ADMIN_TOKEN` | Evaluation passphrase, at least 24 random characters | Only with evaluation | — |
@@ -40,3 +41,9 @@ The application cap is not a guarantee against unrelated API activity or comprom
 ## Redis keys (all under `REDIS_KEY_PREFIX`)
 
 `site:<day>:*` daily budget and reservations · `eval:*` evaluation budget · `rl:*` per-visitor limits · `evallock:*` sign-in lockout · `stats:site:<day>` and `stats:eval:<day>` monitoring counters (tokens, cost, stop reasons, errors). Question text is never stored.
+
+## Limits (v0.5.2)
+
+Live questions: 5 per visitor per 5 minutes, 20 per visitor per UTC day, 50 per UTC day across the site, $3 per UTC day application cap. Suggested questions always have prepared answers; during any limit these are shown without calling the model and are not counted. The 5-minute windows are fixed blocks (:00, :05, :10 …), so the time shown to the visitor is exact.
+
+If `RATE_LIMIT_PER_VISITOR_5MIN` or `RATE_LIMIT_PER_VISITOR_DAY` are set in Vercel, they override these defaults: set them to 5 and 20, or delete them.

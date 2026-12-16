@@ -1,4 +1,4 @@
-# Test register (v0.5.1)
+# Test register (v0.5.2)
 
 Status ladder: Proposed → Approved → Implemented → **Tested with mocks** → Tested live → Verified in production.
 Nothing below is "production-ready" until the live and production columns are complete.
@@ -9,7 +9,7 @@ Nothing below is "production-ready" until the live and production columns are co
 | MEDDPICC workspace | Scoring, forecast category, next actions | ✅ | — | — |
 | Cost arithmetic | Worst case per question, actual cost from usage, reservation ≥ actual | ✅ `tests/budget.test.ts` | Compare with Anthropic Console usage | — |
 | Atomic reservations | 50-question limit, $3 cap under 100 concurrent requests, expiry counted as spent | ✅ (in-memory store with the same semantics) | Redis Lua scripts against Upstash | — |
-| Per-visitor limits | 3 per 5 minutes, 10 per day, per visitor | ✅ | Against Upstash | — |
+| Per-visitor limits | 5 per 5 minutes, 20 per day, per visitor; which limit applied and when it resets; refused questions not counted | ✅ `tests/limits.test.ts` (in-memory limiter) | Against Upstash (6th question in 5 minutes) | — |
 | Request flow | Complete answer, truncation, refusal, error after send keeps reservation, no retries, budget refusal, rate limit, count fallback, history trimming | ✅ `tests/assistant.test.ts` | 25-question evaluation, twice per model | — |
 | Thinking off | Zero thinking tokens recorded | ✅ (recorded field) | **Must show 0 for both models** | — |
 | Validation and origin | Malformed input, history rules, foreign origins | ✅ `tests/security.test.ts` | — | — |
@@ -20,3 +20,6 @@ Nothing below is "production-ready" until the live and production columns are co
 | Answer formatting (0.5.1) | Bold, paragraphs, bullet and numbered lists; no raw asterisks; no HTML from the model; Polish letters, %, € and punctuation kept | ✅ `tests/markdown.test.ts` + browser run with simulated answers | Check real answers from Sonnet in EN and PL | — |
 | Floating assistant (0.5.1) | Closed by default; on all 7 sections; kept across sections, close and minimise; expand; Esc; focus on open/close; Tab kept inside on phones; full-screen on phones; button clears page end; prepared answers when AI is off | ✅ 41 browser checks (local build, simulated API) | Same on the Vercel deployment, desktop and a real phone | Final link |
 | Answer tone (0.5.1) | Confident, evidence-led, gaps only when relevant, hard limits intact | ✅ instructions checked by unit tests | **Needs live questions**: tone cannot be proven without real answers | — |
+| Limit-reached note (0.5.2) | Magdalena's note on the first limit, pointer afterwards; next-question time (temporary) vs tomorrow (daily); site-wide wording; question box disabled and lifted at reset; prepared answers during a limit with no server call; focus to the note; EN/PL; mobile | ✅ 30 browser checks (local build, simulated API) | Trigger a real temporary limit on the deployment | — |
+| LinkedIn button (0.5.2) | Only a LinkedIn profile address accepted; new tab, no referrer; hidden when not set; no email or phone on the page | ✅ unit tests + browser check with a test address | With the real profile address | Final link |
+| Answer language and Polish style (0.5.2) | Selected EN/PL passed to the model; Polish glossary and English sales terms in the instructions; "about 9.5 years" | ✅ instructions checked by unit tests | **Needs live questions in Polish and English** | — |

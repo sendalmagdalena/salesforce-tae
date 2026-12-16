@@ -1,4 +1,7 @@
-/** Pre-written answers shown whenever a live answer is not available. */
+/**
+ * Pre-written answers shown whenever a live answer is not available.
+ * A suggested question always gets its prepared answer, including during any limit: it costs nothing and is not counted.
+ */
 import { suggestedQuestions } from "@/content";
 
 export type FallbackReason =
@@ -10,14 +13,15 @@ const GENERIC = {
   pl: "Asystent nie może teraz odpowiedzieć na to pytanie. Zakładki na tej stronie szczegółowo opisują doświadczenie Magdaleny, a przykładowe pytania mają przygotowane odpowiedzi.",
 };
 const RATE = {
-  en: "You've reached the question limit for now. Please try again later; the tabs on this page cover Magdalena's experience in detail.",
-  pl: "Osiągnięto limit pytań na ten moment. Spróbuj ponownie później; zakładki na tej stronie szczegółowo opisują doświadczenie Magdaleny.",
+  en: "Live questions are paused for now. The suggested questions still have prepared answers, and the tabs on this page cover Magdalena's experience in detail.",
+  pl: "Pytania na żywo są chwilowo wstrzymane. Proponowane pytania nadal mają przygotowane odpowiedzi, a zakładki na tej stronie szczegółowo opisują doświadczenie Magdaleny.",
 };
+const LIMIT_REASONS: FallbackReason[] = ["rate_limited", "question_limit", "spend_cap"];
 
 export function fallbackAnswer(reason: FallbackReason, lang: "en" | "pl", questionId: number | null) {
   const q = questionId !== null ? suggestedQuestions[questionId] : undefined;
-  if (q && reason !== "rate_limited") {
+  if (q) {
     return { answer: lang === "pl" ? q.aPl : q.aEn, source: (lang === "pl" ? "Na podstawie: " : "Based on: ") + q.src, prepared: true };
   }
-  return { answer: (reason === "rate_limited" ? RATE : GENERIC)[lang], source: null, prepared: false };
+  return { answer: (LIMIT_REASONS.includes(reason) ? RATE : GENERIC)[lang], source: null, prepared: false };
 }

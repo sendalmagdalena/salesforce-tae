@@ -1,6 +1,6 @@
 /**
  * Per-visitor limits (fixed windows), checked and counted atomically:
- * default 3 questions per 5 minutes and 10 per UTC day, per salted IP hash.
+ * default 5 questions per 5 minutes and 20 per UTC day, per salted IP hash.
  * Also used to lock evaluation sign-in after repeated failures.
  */
 import type { Redis } from "@upstash/redis";
@@ -24,6 +24,17 @@ export function visitorWindows(prefix: string, visitor: string, nowMs: number, p
     { key: `${prefix}rl:5m:${fiveMin}:${visitor}`, limit: per5Min, ttlSec: 600 },
     { key: `${prefix}rl:day:${day}:${visitor}`, limit: perDay, ttlSec: 172800 },
   ];
+}
+
+/** Which limit stopped a question, for the visitor-facing message. */
+export type LimitKind = "temporary" | "visitor_daily" | "site_daily";
+export type LimitInfo = { kind: LimitKind; retryAtMs: number };
+
+/** When a limit resets: the end of the current fixed 5-minute window, or the next UTC midnight. */
+export function limitResetMs(kind: LimitKind, nowMs: number): number {
+  if (kind === "temporary") return (Math.floor(nowMs / 300_000) + 1) * 300_000;
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
 }
 
 const HIT_LUA = `

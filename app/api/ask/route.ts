@@ -72,8 +72,15 @@ export async function POST(req: Request) {
       thinkingTokens: result.meta.usage?.thinking_tokens,
     }));
     if (result.status === "ok") return NextResponse.json({ status: "ok", answer: result.answer }, { headers: NO_STORE });
-    const { answer, source, prepared, reason } = result;
-    return NextResponse.json({ status: "fallback", answer, source, prepared, limited: reason === "rate_limited" }, { headers: NO_STORE });
+    const { answer, source, prepared, limit } = result;
+    return NextResponse.json(
+      {
+        status: "fallback", answer, source, prepared, limited: !!limit,
+        // Which limit applies and when it resets, so the page can say when to ask again. Reveals no configuration.
+        ...(limit ? { limit: { kind: limit.kind, retryAt: new Date(limit.retryAtMs).toISOString() } } : {}),
+      },
+      { headers: NO_STORE },
+    );
   } catch (e) {
     // Store or network failure before an answer: never expose details.
     console.error(JSON.stringify({ event: "ask_error", name: e instanceof Error ? e.name : "error" }));
